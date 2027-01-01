@@ -1,0 +1,9 @@
+.git
+.gitignore
+.claude
+**/node_modules
+tests
+docs
+Dockerfile
+.dockerignore
+*.log
