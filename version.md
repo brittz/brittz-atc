@@ -6,6 +6,16 @@
 > **Release candidate:** enquanto o cabeçalho for `X.Y.Z-rc`, as mudanças acumulam neste
 > bloco. Só vira versão fechada (`X.Y.Z`) quando o usuário pedir para fechar/commitar.
 
+## [0.9.6-rc] — 2027-01-01
+
+### Deploy na VPS (Coolify)
+- `Dockerfile` e `.dockerignore`: jogo e servidor multiplayer num container só, porta 3000
+- Servidor: rota `/saude` para a verificação de saúde do container, `Cache-Control:
+  no-cache` nos estáticos (atualizações chegam sem Ctrl+F5), ping WebSocket a cada 30 s
+  (mantém a conexão viva atrás do proxy) e bloqueio de arquivos ocultos, `server/` e
+  `node_modules`
+- `docs/DEPLOY.md`: como o deploy em atc.brittz.dev.br está montado
+
 ## [0.9.5] — 2026-07-19
 
 ### Painel de informações da aeronave

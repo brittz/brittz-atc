@@ -181,5 +181,9 @@ mudanças; entre snapshots o cliente roda `ac.update(dt, coreFake)` para interpo
 
 - SP (como hoje): `python -m http.server 8123` ou o próprio server abaixo.
 - MP: `cd server && npm install && node index.js` → http://localhost:8124 (estáticos
-  da raiz do projeto + `/ws`). Porta via `PORT`.
+  da raiz do projeto + `/ws`). Porta via `PORT`. O servidor não entrega arquivos
+  ocultos, `server/` nem `node_modules`; `GET /saude` responde a verificação de saúde;
+  ping WS a cada 30 s (heartbeat, não muda o protocolo JSON).
+- Produção: container (`Dockerfile`) no Coolify, em https://atc.brittz.dev.br —
+  ver `docs/DEPLOY.md`.
 ```

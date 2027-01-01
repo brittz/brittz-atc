@@ -40,11 +40,22 @@ function handleStatic(req, res) {
   if (filePath !== ROOT && !filePath.startsWith(ROOT + path.sep)) {
     res.writeHead(403); res.end('Forbidden'); return;
   }
+  // nunca servir arquivos/pastas ocultos (.git, .env, .claude...) nem as
+  // dependências e o código do servidor
+  const rel = path.relative(ROOT, filePath).split(path.sep);
+  if (rel.some(seg => seg.startsWith('.')) || rel[0] === 'server' || rel.includes('node_modules')) {
+    res.writeHead(404); res.end('Not found'); return;
+  }
 
   fs.stat(filePath, (err, stat) => {
     if (err || !stat.isFile()) { res.writeHead(404); res.end('Not found'); return; }
     const ext = path.extname(filePath).toLowerCase();
-    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+    // no-cache: o navegador revalida a cada visita, então um deploy novo chega
+    // sem precisar de Ctrl+F5 (pendência do PLANO-ONLINE §8.5)
+    res.writeHead(200, {
+      'Content-Type': MIME[ext] || 'application/octet-stream',
+      'Cache-Control': 'no-cache',
+    });
     fs.createReadStream(filePath).pipe(res);
   });
 }
@@ -53,6 +64,12 @@ const store = createStore();
 const manager = new SessionManager(store);
 
 const server = http.createServer((req, res) => {
+  // verificação de saúde usada pelo container (Dockerfile/Coolify)
+  if (req.url === '/saude') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ ok: true, sessoes: manager.sessions ? manager.sessions.size : undefined }));
+    return;
+  }
   try { handleStatic(req, res); }
   catch (e) { res.writeHead(500); res.end('Erro interno'); }
 });
@@ -157,8 +174,22 @@ function route(conn, msg) {
   }
 }
 
+// heartbeat: ping a cada 30 s mantém a conexão viva atrás do proxy (Traefik
+// do Coolify) e derruba conexões mortas que não respondem ao pong
+const HEARTBEAT_MS = 30000;
+const heartbeat = setInterval(() => {
+  wss.clients.forEach(ws => {
+    if (ws.isAlive === false) { try { ws.terminate(); } catch (e) {} return; }
+    ws.isAlive = false;
+    try { ws.ping(); } catch (e) {}
+  });
+}, HEARTBEAT_MS);
+heartbeat.unref();
+
 wss.on('connection', (ws) => {
   const conn = { ws, nick: null, session: null };
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
 
   ws.on('message', (raw) => {
     let msg;
@@ -186,6 +217,7 @@ server.listen(PORT, () => {
 
 // encerramento gracioso (Ctrl+C / testes)
 function shutdown() {
+  clearInterval(heartbeat);
   manager.shutdownAll();
   wss.close();
   server.close(() => process.exit(0));
