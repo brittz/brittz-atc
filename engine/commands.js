@@ -718,7 +718,12 @@ const Commands = (() => {
         i = tokens[j] ? j + 1 : i + 1;
         continue;
       }
-      if (inSet(t, WORDS.handoff)) { out.push('HO'); i++; continue; }
+      if (inSet(t, WORDS.handoff)) {
+        // "HO CTR" / "TRANSFERIR CENTRO" = mesmo HO de sempre (Centro-IA)
+        out.push('HO'); i++;
+        while (i < tokens.length && (tokens[i] === 'CTR' || inSet(tokens[i], WORDS.handoff))) i++;
+        continue;
+      }
       if (inSet(t, WORDS.abort)) { out.push('ABORTAR'); i++; continue; }
 
       // STAND BY (duas palavras) / AGUARDE / REMAIN THIS FREQUENCY / ATRASO DEVIDO…

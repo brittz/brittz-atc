@@ -178,6 +178,13 @@ function route(conn, msg) {
       break;
     }
 
+    case 'handoff': {
+      if (!conn.session) return safeSend(conn.ws, { t: 'error', msg: 'entre em uma sessão primeiro' });
+      const r = conn.session.answerHandoff(conn.nick, msg.cs, !!msg.accept);
+      if (!r.ok) safeSend(conn.ws, { t: 'error', msg: r.msg });
+      break;
+    }
+
     case 'leave': {
       onDisconnect(conn);
       break;

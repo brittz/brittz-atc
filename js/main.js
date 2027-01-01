@@ -160,6 +160,19 @@ const game = {
     }
     return core ? core.tailwind(k) : 0;
   },
+  // ---------- multiplayer: posição e passagem de aeronaves (§4.1) ----------
+  myPos() { return Net.active ? Net.myPos() : null; },
+  // propostas pendentes, com os segundos restantes (as minhas para responder primeiro)
+  pendingHandoffs() {
+    if (!Net.active) return [];
+    const me = Net.myPos(), now = Date.now();
+    return Net.handoffs
+      .map(h => ({ ...h, ttl: Math.max(0, Math.ceil((h.expiresAt - now) / 1000)), forMe: h.to === me }))
+      .filter(h => h.ttl > 0)
+      .sort((a, b) => (b.forMe - a.forMe) || (a.ttl - b.ttl));
+  },
+  answerHandoff(cs, accept) { if (Net.active) Net.answerHandoff(cs, accept); },
+
   // no MP a troca de pistas é da posição APP (ou de qualquer um se APP vaga)
   canSetRunways() { return Net.active ? Net.canSetRunways() : true; },
   setConfig(k) {
@@ -490,7 +503,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     game.update(dt);
     Radar.draw(dt);
     uiT += dt;
-    if (uiT > 0.4) { uiT = 0; UI.refreshStrips(); UI.refreshTop(); UI.refreshSelPanel(); }
+    if (uiT > 0.4) { uiT = 0; UI.refreshStrips(); UI.refreshTop(); UI.refreshSelPanel(); UI.refreshHandoffs(); }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

@@ -835,7 +835,7 @@ class GameCore {
         cs: a.cs, radio: a.radio, type: a.type, kind: a.kind,
         x: a.x, y: a.y, alt: a.alt, spd: a.spd, hdg: a.hdg, vs: a.vs,
         clrAlt: a.clrAlt, clrSpd: a.clrSpd, spdMode: a.spdMode,
-        state: a.state, nav: a.nav, app: a.app, landClr: a.landClr,
+        state: a.state, ctlPos: a.ctlPos || null, nav: a.nav, app: a.app, landClr: a.landClr,
         star: a.star, sid: a.sid, dest: a.dest, origin: a.origin, rwy: a.rwy,
         flightPlan: a.flightPlan ? {
           type: a.flightPlan.type, name: a.flightPlan.name,

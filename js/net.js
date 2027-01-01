@@ -41,6 +41,7 @@ const Net = {
   emergencyUnits: [],
   emergencyResponse: null,
   conflictPairs: [],     // [{a:cs, b:cs, d, loss}] do snapshot (resolvido na facade)
+  handoffs: [],          // propostas de HO pendentes [{cs, from, to, by, expiresAt(local)}] (§4.1)
 
   // hooks preenchidos pelo cliente (js/main.js)
   onSession: null,       // (msg) => atualiza o lobby
@@ -99,6 +100,17 @@ const Net = {
   sendCmd(line) { this.send({ t: 'cmd', line }); },
   setConfig(cfg) { this.send({ t: 'setconfig', cfg }); },
   setRunwayUse(rwy, use) { this.send({ t: 'setrunwayuse', rwy, use }); },
+  answerHandoff(cs, accept) {
+    this.send({ t: 'handoff', cs, accept: !!accept });
+    this.handoffs = this.handoffs.filter(h => h.cs !== cs); // some já; o servidor confirma
+  },
+  _setHandoff(h) {
+    this.handoffs = this.handoffs.filter(x => x.cs !== h.cs);
+    this.handoffs.push({
+      cs: h.cs, from: h.from, to: h.to, by: h.by || null,
+      expiresAt: Date.now() + (h.ttl != null ? h.ttl : 30) * 1000,
+    });
+  },
 
   // minha posição na sessão ('TWR'|'APP'|'OBS'|null)
   myPos() {
@@ -139,6 +151,7 @@ const Net = {
     this.emergencyUnits = [];
     this.emergencyResponse = null;
     this.conflictPairs = [];
+    this.handoffs = [];
     this._afterHello = null;
     if (typeof document !== 'undefined') {
       const lm = document.getElementById('lobbyModal');
@@ -227,7 +240,7 @@ const Net = {
             hint: hint ? hint.textContent : null,
             ph: inp ? inp.placeholder : null,
           };
-          if (hint) hint.textContent = this._uiPrev.hint + ' · /c chat · /w nick privado';
+          if (hint) hint.textContent = this._uiPrev.hint + ' · HO TWR/APP passa a aeronave · /c chat · /w nick privado';
           if (inp) inp.placeholder = 'Ex.: TAM3412 A 6000 · ILS 09L · /c mensagem · /w nick privado';
         }
         Radar.fitView();
@@ -255,6 +268,16 @@ const Net = {
           this.emergencyUnits = msg.emergencyResponse.units;
         if (msg.emergencyResponse) this.emergencyResponse = msg.emergencyResponse;
         this.conflictPairs = Array.isArray(msg.conflictPairs) ? msg.conflictPairs : [];
+        if (Array.isArray(msg.handoffs)) {
+          // o snapshot é a verdade: mantém só as pendentes, com o ttl do servidor
+          const keep = new Set(msg.handoffs.map(h => h.cs));
+          this.handoffs = this.handoffs.filter(h => keep.has(h.cs));
+          for (const h of msg.handoffs) {
+            const cur = this.handoffs.find(x => x.cs === h.cs);
+            if (!cur || cur.to !== h.to) this._setHandoff(h);
+            else cur.expiresAt = Math.min(cur.expiresAt, Date.now() + h.ttl * 1000);
+          }
+        }
         this.hydrate(msg.aircraft || []);
         break;
 
@@ -272,6 +295,29 @@ const Net = {
       case 'chat':
         UI.logChat(msg.from, msg.text, !!msg.to);
         break;
+
+      case 'handoff': { // §4.1
+        const me = this.myPos();
+        if (msg.status === 'proposta') {
+          this._setHandoff(msg);
+          if (msg.to === me) {
+            UI.chime();
+            UI.flashBanner(msg.from + ' passa ' + msg.cs + ' para você — aceite ou recuse', '');
+          }
+        } else {
+          this.handoffs = this.handoffs.filter(h => h.cs !== msg.cs);
+          if (msg.status === 'aceita') {
+            UI.logSys(msg.cs + ' agora com ' + msg.to, 'good');
+            if (msg.from === me) UI.flashBanner(msg.to + ' aceitou ' + msg.cs, '');
+          } else if (msg.status === 'recusada' && msg.from === me) {
+            UI.flashBanner(msg.to + ' recusou ' + msg.cs + ' — segue com você', 'bad');
+          } else if (msg.status === 'expirada' && msg.from === me) {
+            UI.flashBanner(msg.to + ' não respondeu sobre ' + msg.cs + ' — segue com você', 'bad');
+          }
+        }
+        if (typeof UI !== 'undefined' && UI.refreshHandoffs) UI.refreshHandoffs();
+        break;
+      }
 
       case 'event':
         if (msg.kind === 'banner') UI.flashBanner(msg.text, msg.cls || '');
@@ -314,6 +360,7 @@ const Net = {
     this.emergencyUnits = [];
     this.emergencyResponse = null;
     this.conflictPairs = [];
+    this.handoffs = [];
     this._afterHello = null;
     if (typeof document !== 'undefined') {
       const lm = document.getElementById('lobbyModal');

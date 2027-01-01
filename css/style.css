@@ -411,3 +411,19 @@ button.primary:hover { background: #1a5a42; }
 ::-webkit-scrollbar { width: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* multiplayer: quem controla a aeronave e passagem entre posições (HO dirigido) */
+.strip .s1 .ctl { margin-left: auto; color: var(--dim); font-size: 11px; }
+.strip.mine .s1 .ctl { color: var(--sel); }
+#hoBox {
+  position: absolute; top: 52px; right: 12px; z-index: 5;
+  display: flex; flex-direction: column; gap: 6px; max-width: 320px;
+}
+#hoBox .hoRow {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  background: var(--panel); border: 1px solid var(--line); padding: 6px 10px;
+}
+#hoBox .hoRow.forMe { border-color: var(--sel); box-shadow: 0 0 8px rgba(255, 224, 102, .25); }
+#hoBox .hoTxt { flex: 1 1 auto; }
+#hoBox .hoTtl { color: var(--warn); margin-left: 4px; }
+#hoBox .hoWait { color: var(--dim); font-size: 11px; }

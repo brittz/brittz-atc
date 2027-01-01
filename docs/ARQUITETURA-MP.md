@@ -95,6 +95,7 @@ Cliente → Servidor:
 {t:'chat', text, to?}                   → to = nick (privado) ou ausente (sessão)
 {t:'setconfig', cfg}                    → troca o fluxo/pistas em uso (autoridade APP, §4)
 {t:'setrunwayuse', rwy, use}            → uso de uma pista do fluxo: 'pouso'|'dec'|'ambas' (autoridade APP, §4)
+{t:'handoff', cs, accept}               → resposta da posição de destino a uma proposta de HO (§4.1)
 {t:'leave'}
 ```
 `historicalAirlines` (bool, opcional): se true, o host inclui companhias
@@ -106,9 +107,10 @@ Servidor → Cliente:
 {t:'hello-ok', nick}
 {t:'session', code, host, state:'lobby'|'ativa', players:[{nick,pos}], cfg, traffic, historicalAirlines?}
 {t:'start', airport:<JSON completo do aeroporto>, cfg, time}
-{t:'snap', time, score, stats, weather:{dir,spd,qnh,temp}, atis, cfg, runwayUse, airportState, runwayStates, emergencyUnits, emergencyResponse, conflictPairs:[{a,b,d,loss}], aircraft:[...]}
+{t:'snap', time, score, stats, weather:{dir,spd,qnh,temp}, atis, cfg, runwayUse, airportState, runwayStates, emergencyUnits, emergencyResponse, conflictPairs:[{a,b,d,loss}], handoffs:[{cs,from,to,ttl}], aircraft:[...]}
 {t:'radio', who, cs?, radio?, text, cls?}
 {t:'chat', from, to?, text}
+{t:'handoff', cs, from, to, status, ttl?, by?}   → status 'proposta'|'aceita'|'recusada'|'expirada'|'cancelada' (§4.1)
 {t:'event', kind:'banner'|'chime'|'alarm'|'config', ...payload}
 {t:'error', msg}
 ```
@@ -143,10 +145,36 @@ qualquer jogador (não-OBS) pode dar o comando (cobertura).
 Pistas em uso (`setconfig` / `setrunwayuse`): autoridade da posição **APP**, com a mesma
 cobertura — se APP estiver vaga, qualquer jogador não-OBS troca; OBS nunca troca.
 
+### 4.1 Controle da aeronave e passagem entre posições (HO dirigido)
+
+- Cada aeronave tem `ctlPos`: a posição que a controla agora. O servidor define no
+  primeiro tick em que a vê: saída (`dep`) e helicóptero (`hel`) → `TWR`; chegada
+  (`arr`) → `APP`. Vai no snapshot (§5). No single-player fica `null` e nada muda.
+- Autoridade de comando, nesta ordem:
+  1. se `ctlPos` está ocupada por OUTRO jogador → `{t:'error', msg:'TAM3412 está com a posição APP'}`;
+  2. depois, a regra de domínio por token acima (domínio máximo da posição: a TWR não
+     dá instrução de APP nem na aeronave que controla, e vice-versa), com cobertura.
+- `CS HO TWR` / `CS HO APP` (aliases `TRANSFERIR`/`TRF`, e `TORRE` = TWR): proposta de
+  transferência. O servidor exige que o remetente controle a aeronave (`ctlPos` é a
+  posição dele, ou está vaga e ele não é OBS), que o destino seja outra posição, ocupada
+  por um jogador, e que não haja outra proposta pendente para o mesmo callsign. Destino
+  vago → erro (com a posição vaga o remetente já pode dar as instruções por cobertura).
+- Proposta: todos recebem `{t:'handoff', cs, from, to, status:'proposta', ttl:30, by}`;
+  só o jogador na posição `to` pode responder `{t:'handoff', cs, accept}`.
+  - Aceite → `ctlPos = to`, +25 pts para a sessão, o piloto confirma a troca no rádio,
+    todos recebem `status:'aceita'`.
+  - Recusa → `status:'recusada'`; a aeronave fica com quem propôs.
+  - 30 s sem resposta → `status:'expirada'` (recusa implícita).
+  - Aeronave sumiu (pousou/saiu) ou a posição de destino ficou vaga → `status:'cancelada'`.
+- `snap.handoffs` lista as propostas pendentes `{cs, from, to, ttl}` (ttl em segundos
+  restantes), para o cliente redesenhar o aviso mesmo se perder uma mensagem.
+- `CS HO` sem posição e `CS HO CTR`: comportamento de sempre (Centro controlado pelo
+  computador, `completeHandoff`), sujeito à autoridade acima.
+
 ## 5. Serialização de aeronave (snapshot)
 
 Whitelist (nada além disso): `cs, radio, type, kind, x, y, alt, spd, hdg, vs, clrAlt,
-clrSpd, spdMode, state, nav, app, landClr, star, sid, dest, origin, rwy, emergency, via, stca,
+clrSpd, spdMode, state, ctlPos, nav, app, landClr, star, sid, dest, origin, rwy, emergency, via, stca,
 goingAround, timer, vacateClr, vacateSide, pilotAi:{pendingAsk,standbyUntil}, heliState, heliAuto, hovering, hoverPos, hoverHdg, crossRequested, crossCleared, wptExit,
 trail, pending:[{label}], reports:[{label}], airportInSight, sightRequested, flightPlan:{type,name,route}.
 

@@ -16,7 +16,7 @@
   `node_modules`
 - `docs/DEPLOY.md`: como o deploy em atc.brittz.dev.br está montado
 
-### Multiplayer — conflitos e pistas em uso
+### Multiplayer — conflitos, pistas e passagem de aeronaves
 - Linhas de conflito (STCA) agora aparecem para todos os jogadores: o snapshot traz
   `conflictPairs` na forma leve `{a, b, d, loss}` e o cliente desenha a linha entre as
   aeronaves hidratadas, com a distância recalculada a cada quadro
@@ -24,8 +24,18 @@
   autoridade da posição APP (se APP estiver vaga, qualquer jogador que não seja
   observador troca). O evento `config` atualiza o cabeçalho de todos e o modal de ATIS
   aberto se redesenha com o fluxo novo
+- **Passagem de aeronave entre jogadores (HO dirigido):** cada aeronave tem a posição que
+  a controla (`ctlPos`: saídas e helicópteros começam com a TWR, chegadas com o APP), e só
+  quem a controla dá instruções. `TAM3412 HO APP` / `HO TWR` (ou "TRANSFERIR PARA TORRE")
+  propõe a passagem; o outro jogador vê o aviso no canto do radar com contagem de 30 s e
+  [Aceitar] [Recusar]. Aceite passa o controle (+25 pts para a sessão, o piloto confirma no
+  rádio); recusa ou 30 s sem resposta deixam a aeronave com quem propôs; a proposta é
+  cancelada se a posição de destino ficar vaga. `HO` e `HO CTR` seguem transferindo ao
+  Centro como sempre. Strips mostram quem controla cada aeronave (em destaque as suas), o
+  painel de ações ganha "Passar para APP/TWR" e o menu de ajuda traz o comando novo
 - `tests/run_mp_test.js`: teste versionado do protocolo (lobby, posições, autoridade de
-  comando, chat, pistas, cobertura, saída), local ou contra o servidor no ar (`ATC_URL`)
+  comando, chat, pistas, passagem de aeronaves com aceite, recusa, expiração e
+  cancelamento, cobertura, saída), local ou contra o servidor no ar (`ATC_URL`)
 
 ## [0.9.5] — 2026-07-19
 

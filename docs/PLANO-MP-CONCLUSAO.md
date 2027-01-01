@@ -11,6 +11,11 @@
 > de ajuda em `index.html`; mudanças acumulam em bloco `-rc` no topo de `version.md`
 > (abrir `## [0.9.5-rc]` na primeira mudança desta leva; não fechar sozinho).
 
+> **Status em 2027-01-01:** P0 feita (conflictPairs no snapshot, troca de pistas em MP
+> com autoridade APP + cobertura, `tests/run_mp_test.js`) e P2 feita (ctlPos, `HO TWR/APP`
+> com aceite/recusa/expiração). P3 resolvida de outro jeito: deploy na VPS via Coolify
+> (`docs/DEPLOY.md`), não Fly.io. Falta a P1 (seleção de aeroporto) e as levas futuras.
+
 ## 1. Diagnóstico (verificado no código em 2026-07-19)
 
 **Pronto (F3 MVP):** sessões com código de 5 letras, lobby TWR/APP/OBS, autoridade

@@ -182,13 +182,15 @@ const UI = (() => {
         };
         stripEls.set(a.cs, el);
       }
+      const myPos = game.myPos ? game.myPos() : null;
       const cls = 'strip ' + a.kind + (game.selected === a ? ' sel' : '') +
+        (myPos && a.ctlPos === myPos ? ' mine' : '') +
         (a.stca === 2 ? ' alert' : a.stca === 1 ? ' warn' : '') + (a.emergency ? ' emg' : '');
       if (el.className !== cls) el.className = cls;
       const status = stripStatus(a);
       const proc = a.kind === 'arr' ? (a.star || '—') : a.kind === 'hel' ? 'VFR' : (a.sid || '—');
       const html =
-        `<div class="s1"><b>${csTag(a.cs)}</b><span>${a.type}/${a.perf.wtc}</span><span>${a.kind === 'arr' ? '' : a.dest || ''}</span></div>` +
+        `<div class="s1"><b>${csTag(a.cs)}</b><span>${a.type}/${a.perf.wtc}</span><span>${a.kind === 'arr' ? '' : a.dest || ''}</span>${a.ctlPos ? `<span class="ctl">${a.ctlPos}</span>` : ''}</div>` +
         `<div class="s2"><span>${proc}</span><span>${a.onGround ? '' : Math.round(a.alt / 100).toString().padStart(3, '0') + '↦' + Math.round(a.clrAlt / 100).toString().padStart(3, '0')}</span><span class="st">${status}</span></div>`;
       if (el._html !== html) { el._html = html; el.innerHTML = html; }
       // helicópteros entram na lista de chegadas (tráfego que chama você)
@@ -438,7 +440,8 @@ const UI = (() => {
     $('selInfo').textContent =
       `${a.type}/${a.perf.wtc} · ` + (a.kind === 'arr' ? 'Chegada ' + (a.star || '')
         : a.kind === 'hel' ? 'Helicóptero VFR — cruzamento da zona'
-        : 'Saída ' + (a.sid || '') + (a.dest ? ' → ' + a.dest : ''));
+        : 'Saída ' + (a.sid || '') + (a.dest ? ' → ' + a.dest : '')) +
+      (a.ctlPos ? ' · com ' + a.ctlPos : '');
     let nextFix = '';
     if (a.airborne && a.nav.mode === 'route' && a.nav.route[a.nav.idx])
       nextFix = ` · →${a.nav.route[a.nav.idx]} ${a.fixDist(a.nav.route[a.nav.idx]).toFixed(1)} NM`;
@@ -566,6 +569,13 @@ const UI = (() => {
       btn('V mín', 'V MIN', 'spd');
       btn('Vel. livre', 'V LIVRE', 'spd');
     }
+    // multiplayer: passar a aeronave para a outra posição (HO dirigido, §4.1)
+    const me = game.myPos ? game.myPos() : null;
+    if (a.ctlPos && (me === 'TWR' || me === 'APP') && a.ctlPos === me) {
+      const other = me === 'TWR' ? 'APP' : 'TWR';
+      const pend = game.pendingHandoffs().some(h => h.cs === a.cs);
+      if (!pend) btn('Passar para ' + other, 'HO ' + other, 'good');
+    }
     // Solo: aguardar por emergência (saídas no ponto de espera / alinhadas)
     if ((a.state === 'holdshort' || a.state === 'lineup') && game.airportState && game.airportState.state === 'emergency') {
       btn('Aguarde - Emergência', 'AGUARDE EMERGENCY');
@@ -585,6 +595,53 @@ const UI = (() => {
       }
       // roletas: em voo sempre; no solo só para saídas (autorizações pré-decolagem)
       $('wheelRow').style.display = wheelsOn ? '' : 'none';
+    }
+  }
+
+  // ---------------- passagem de aeronaves entre posições (multiplayer) ----------------
+  let hoSig = '';
+  function refreshHandoffs() {
+    const box = $('hoBox');
+    if (!box) return;
+    const list = game.pendingHandoffs ? game.pendingHandoffs() : [];
+    if (!list.length) {
+      if (hoSig) { hoSig = ''; box.innerHTML = ''; box.classList.add('hidden'); }
+      return;
+    }
+    box.classList.remove('hidden');
+    // recria só quando o conjunto muda (recriar a cada refresh engolia cliques)
+    const sig = list.map(h => h.cs + h.from + h.to + h.forMe).join(';');
+    if (sig !== hoSig) {
+      hoSig = sig;
+      box.innerHTML = '';
+      for (const h of list) {
+        const row = document.createElement('div');
+        row.className = 'hoRow' + (h.forMe ? ' forMe' : '');
+        row.dataset.cs = h.cs;
+        const txt = document.createElement('div');
+        txt.className = 'hoTxt';
+        txt.innerHTML = `<b>${csTag(h.cs)}</b> ${h.from} → ${h.to} <span class="hoTtl"></span>`;
+        row.appendChild(txt);
+        if (h.forMe) {
+          const ok = document.createElement('button');
+          ok.className = 'good'; ok.textContent = 'Aceitar';
+          ok.onclick = () => { game.answerHandoff(h.cs, true); refreshHandoffs(); };
+          const no = document.createElement('button');
+          no.className = 'bad'; no.textContent = 'Recusar';
+          no.onclick = () => { game.answerHandoff(h.cs, false); refreshHandoffs(); };
+          row.appendChild(ok); row.appendChild(no);
+        } else {
+          const w = document.createElement('div');
+          w.className = 'hoWait tiny';
+          w.textContent = 'aguardando ' + h.to;
+          row.appendChild(w);
+        }
+        box.appendChild(row);
+      }
+    }
+    for (const h of list) {
+      const el = box.querySelector(`.hoRow[data-cs="${h.cs}"] .hoTtl`);
+      if (el) el.textContent = h.ttl + ' s';
     }
   }
 
@@ -1014,5 +1071,5 @@ const UI = (() => {
     if (isTouch && document.activeElement === $('cmdInput')) $('cmdInput').blur();
   }
 
-  return { init, logATC, logPilot, logSys, logChat, refreshStrips, refreshSelPanel, refreshTop, setAlarm, chime, flashBanner, openCharts, openChangelog, propose, refreshAtisModal, dismissKeyboard, insertCallsign, isTouch };
+  return { init, refreshHandoffs, logATC, logPilot, logSys, logChat, refreshStrips, refreshSelPanel, refreshTop, setAlarm, chime, flashBanner, openCharts, openChangelog, propose, refreshAtisModal, dismissKeyboard, insertCallsign, isTouch };
 })();

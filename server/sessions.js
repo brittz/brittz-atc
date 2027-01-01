@@ -31,6 +31,10 @@ const TICK_MS = 250;               // 250 ms de simulação real (sem aceleraç�
 const TICK_DT = TICK_MS / 1000;
 const SESSION_EMPTY_TTL_MS = 60 * 1000; // sessão sem jogadores morre em 60s
 const CHAT_MAX_MSGS = 5;
+const HANDOFF_TTL_S = 30;          // proposta de HO sem resposta expira (§4.1)
+const HO_WORDS = new Set(['HO', 'TRANSFERIR', 'TRF']);
+const HO_POS = { TWR: 'TWR', TORRE: 'TWR', APP: 'APP' };
+const POS_NAME = { TWR: 'Torre', APP: 'Controle' };
 const CHAT_WINDOW_MS = 5000;
 
 function randCode() {
@@ -54,6 +58,8 @@ class Session {
     this.core = null;
     this.airportJson = null;
     this.startedAt = null;
+
+    this.handoffs = new Map();   // cs -> { cs, from, to, by, expiresAt }
 
     this.tickTimer = null;
     this.snapAccum = 0;
@@ -161,10 +167,12 @@ class Session {
     this.tickTimer = setInterval(() => {
       try {
         this.core.tick(TICK_DT);
+        this._assignControl();
+        this._checkHandoffs();
         this.snapAccum += TICK_DT;
         if (this.snapAccum >= 1) {
           this.snapAccum -= 1;
-          this.broadcast({ t: 'snap', ...this.core.serialize() });
+          this.broadcast({ t: 'snap', ...this.core.serialize(), handoffs: this.handoffsList() });
         }
       } catch (e) {
         console.warn('[session ' + this.code + '] erro no tick:', e.message);
@@ -233,6 +241,19 @@ class Session {
     const ac = this._findAircraft(tokens[0]);
     if (!ac) return { ok: false, msg: 'inclua o callsign no multiplayer' };
 
+    this._assignControl();
+
+    // 1) quem controla a aeronave (§4.1)
+    const ctlOwner = ac.ctlPos ? this._positionOwner(ac.ctlPos) : null;
+    if (ctlOwner && ctlOwner !== nick) return { ok: false, msg: ac.cs + ' está com a posição ' + ac.ctlPos };
+
+    // HO dirigido a outra posição: proposta, não vai ao motor
+    if (HO_WORDS.has(tokens[1])) {
+      const t2 = ['PARA', 'PRA', 'TO', 'O', 'A'].includes(tokens[2]) ? tokens[3] : tokens[2];
+      if (HO_POS[t2]) return this.proposeHandoff(nick, ac, HO_POS[t2]);
+    }
+
+    // 2) domínio do comando (§4)
     const domainToken = tokens[1];
     const domain = domainToken && TWR_CMDS.has(domainToken) ? 'TWR' : 'APP';
     const owner = this._positionOwner(domain);
@@ -241,6 +262,78 @@ class Session {
     const res = this.core.runCommand(line);
     if (!res || !res.ok) return { ok: false, msg: (res && res.err) || 'comando inválido' };
     return { ok: true };
+  }
+
+  // ---------- controle da aeronave e HO entre posições (§4.1) ----------
+  _assignControl() {
+    if (!this.core) return;
+    for (const a of this.core.aircraft) {
+      if (!a.ctlPos) a.ctlPos = a.kind === 'arr' ? 'APP' : 'TWR';
+    }
+  }
+
+  handoffsList() {
+    const now = Date.now();
+    return [...this.handoffs.values()].map(h => ({
+      cs: h.cs, from: h.from, to: h.to, by: h.by,
+      ttl: Math.max(0, Math.ceil((h.expiresAt - now) / 1000)),
+    }));
+  }
+
+  _endHandoff(h, status, extra) {
+    this.handoffs.delete(h.cs);
+    this.broadcast({ t: 'handoff', cs: h.cs, from: h.from, to: h.to, status, ...(extra || {}) });
+  }
+
+  proposeHandoff(nick, ac, to) {
+    const player = this.players.get(nick);
+    const from = ac.ctlPos;
+    // quem propõe controla a aeronave (posição dele, ou vaga por cobertura)
+    if (from !== player.pos && this._positionOwner(from)) return { ok: false, msg: ac.cs + ' está com a posição ' + from };
+    if (to === from) return { ok: false, msg: ac.cs + ' já está com a posição ' + to };
+    const target = this._positionOwner(to);
+    if (!target) return { ok: false, msg: 'posição ' + to + ' vaga — ' + ac.cs + ' segue com você (HO CTR transfere ao Centro)' };
+    if (target === nick) return { ok: false, msg: 'você já está na posição ' + to };
+    if (this.handoffs.has(ac.cs)) return { ok: false, msg: 'já existe uma proposta pendente para ' + ac.cs };
+    const h = { cs: ac.cs, from, to, by: nick, expiresAt: Date.now() + HANDOFF_TTL_S * 1000 };
+    this.handoffs.set(ac.cs, h);
+    this.broadcast({ t: 'handoff', cs: h.cs, from, to, status: 'proposta', ttl: HANDOFF_TTL_S, by: nick });
+    this.broadcast({ t: 'radio', who: 'sys', text: from + ' propõe ' + ac.cs + ' para ' + to + ' (' + target + ')' });
+    return { ok: true };
+  }
+
+  answerHandoff(nick, cs, accept) {
+    const player = this.players.get(nick);
+    if (!player) return { ok: false, msg: 'jogador não encontrado' };
+    const h = this.handoffs.get(String(cs || '').toUpperCase());
+    if (!h) return { ok: false, msg: 'nenhuma proposta pendente para ' + cs };
+    if (player.pos !== h.to) return { ok: false, msg: 'a proposta é para a posição ' + h.to };
+    const ac = this.core && this.core.aircraft.find(a => a.cs === h.cs && a.state !== 'done');
+    if (!ac) { this._endHandoff(h, 'cancelada'); return { ok: false, msg: h.cs + ' não está mais no setor' }; }
+    if (accept) {
+      ac.ctlPos = h.to;
+      this._endHandoff(h, 'aceita', { by: nick });
+      this.core.radioPilot(ac, 'com o ' + POS_NAME[h.to] + ', obrigado', 0.4);
+      this.core.addScore(25, ac.cs + ' passado de ' + h.from + ' para ' + h.to);
+    } else {
+      this._endHandoff(h, 'recusada', { by: nick });
+      this.broadcast({ t: 'radio', who: 'sys', text: h.to + ' recusou ' + h.cs + ' — segue com ' + h.from });
+    }
+    return { ok: true };
+  }
+
+  _checkHandoffs() {
+    if (!this.handoffs.size) return;
+    const now = Date.now();
+    for (const h of [...this.handoffs.values()]) {
+      const ac = this.core && this.core.aircraft.find(a => a.cs === h.cs && a.state !== 'done');
+      if (!ac || ac.ctlPos !== h.from) { this._endHandoff(h, 'cancelada'); continue; }
+      if (!this._positionOwner(h.to)) { this._endHandoff(h, 'cancelada'); continue; }
+      if (now >= h.expiresAt) {
+        this._endHandoff(h, 'expirada');
+        this.broadcast({ t: 'radio', who: 'sys', text: h.to + ' não respondeu sobre ' + h.cs + ' — segue com ' + h.from });
+      }
+    }
   }
 
   // ---------- pistas em uso (§4: autoridade APP com cobertura) ----------

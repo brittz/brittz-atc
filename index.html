@@ -37,6 +37,7 @@
     <canvas id="radar"></canvas>
     <div id="pausedTag" class="hidden">SIMULAÇÃO PAUSADA</div>
     <div id="banner"></div>
+    <div id="hoBox" class="hidden" aria-live="polite"></div>
     <div id="panelDock">
       <div id="selPanel" class="hidden">
         <button id="selClose" title="Desselecionar (Esc)">✕</button>
@@ -266,7 +267,8 @@
       <tr><td><code>ARR</code></td><td>Instrução de arremetida / cancela a aproximação</td></tr>
       <tr><td><code>SID CACTO1</code></td><td>Designa/troca a SID (no solo ou reingressa em voo)</td></tr>
       <tr><td><code>STAR PEDRA1</code></td><td>Designa/troca a STAR — a aeronave reingressa pelo fixo mais próximo</td></tr>
-      <tr><td><code>HO</code> / <code>TRANSFERIR</code></td><td>Transfere a saída ao Centro (só perto do fixo de saída e ≥ 9.000 ft — pontua mais que a transferência automática)</td></tr>
+      <tr><td><code>HO</code> / <code>TRANSFERIR</code> / <code>HO CTR</code></td><td>Transfere a saída ao Centro (só perto do fixo de saída e ≥ 9.000 ft — pontua mais que a transferência automática)</td></tr>
+      <tr><td><code>HO TWR</code> / <code>HO APP</code></td><td>Multiplayer: propõe passar a aeronave para a outra posição (ex.: <code>TAM3412 HO APP</code>). O outro jogador aceita ou recusa em até 30 s; sem resposta, a aeronave segue com você. Só quem controla a aeronave dá instruções a ela</td></tr>
       <tr><td><code>REPORTE 5</code> · <code>REPORTE NITUS</code> · <code>REPORTE DEIXANDO 5000</code> · <code>REPORTE NIVELADO FL080</code></td><td>Pede um novo contato futuro por distância ao aeródromo, fixo, altitude ou nível de voo. A aeronave memoriza a condição, segue o voo normalmente e chama automaticamente quando cumprir</td></tr>
       <tr><td><code>REPORTE AEROPORTO</code><br><code>REPORT AIRPORT IN SIGHT</code> · <code>REPORTEAERO</code></td><td>Piloto confirma aeroporto à vista (necessário para <code>VISUAL</code> se ainda longe). Se já estiver perto (~22 NM), confirma na hora; senão memoriza e reporta ao entrar na distância</td></tr>
       <tr><td><code>NATURE</code> · <code>SOULS</code> · <code>FUEL</code> · <code>INTENTIONS</code> · <code>RWY</code> · <code>STATUS</code></td><td>Perguntas rápidas da emergência: natureza, pessoas a bordo, combustível, intenções, pista preferida e situação atual. Funcionam pelo rádio normal, somem dos atalhos quando já respondidas e ficam registradas no painel da aeronave</td></tr>
@@ -296,7 +298,7 @@
        forte, troque as pistas em uso por lá.</p>
     <h3>Como pontuar</h3>
     <ul>
-      <li><b>+100</b> pouso · <b>+100</b> transferência manual (<code>HO</code>) no momento certo · <b>+60/+30</b> transferência automática · <b>+150</b> bônus por emergência bem atendida</li>
+      <li><b>+100</b> pouso · <b>+100</b> transferência manual (<code>HO</code>) no momento certo · <b>+60/+30</b> transferência automática · <b>+25</b> passagem aceita entre posições (multiplayer) · <b>+150</b> bônus por emergência bem atendida</li>
       <li><b>−200</b> perda de separação (3 NM / 1.000 ft) · <b>−100</b> arremetida · <b>−150</b> chegada esquecida fora da TMA</li>
     </ul>
     <h3>Fluxo típico de uma chegada</h3>
