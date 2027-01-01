@@ -108,8 +108,8 @@ async function main() {
     await C.ask({ t: 'join', code }, isSession);
 
     await A.ask({ t: 'position', pos: 'APP' }, m => isSession(m) && m.players.some(p => p.nick === A.nick && p.pos === 'APP'));
-    const dup = await B.ask({ t: 'position', pos: 'APP' }, m => isErr(m) || isSession(m));
-    ok(dup && isErr(dup), 'posição ocupada é recusada');
+    const dup = await B.ask({ t: 'position', pos: 'APP' }, isErr, 3000);
+    ok(dup && /ocupada/.test(dup.msg), 'posição ocupada é recusada');
     const sB = await B.ask({ t: 'position', pos: 'TWR' }, m => isSession(m) && m.players.some(p => p.nick === B.nick && p.pos === 'TWR'));
     ok(!!sB, 'B assume TWR');
 
