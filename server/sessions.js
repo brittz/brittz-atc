@@ -243,6 +243,38 @@ class Session {
     return { ok: true };
   }
 
+  // ---------- pistas em uso (§4: autoridade APP com cobertura) ----------
+  _runwayAuthority(nick) {
+    const player = this.players.get(nick);
+    if (!player) return { ok: false, msg: 'jogador não encontrado' };
+    if (this.state !== 'ativa' || !this.core) return { ok: false, msg: 'sessão ainda não iniciada' };
+    if (player.pos === 'OBS') return { ok: false, msg: 'observadores não trocam as pistas' };
+    const owner = this._positionOwner('APP');
+    if (owner && owner !== nick) return { ok: false, msg: 'troca de pistas é da posição APP' };
+    return { ok: true };
+  }
+
+  setConfig(nick, cfg) {
+    const auth = this._runwayAuthority(nick);
+    if (!auth.ok) return auth;
+    const k = String(cfg || '');
+    if (!DATA.CONFIGS[k]) return { ok: false, msg: 'configuração de pistas inválida' };
+    if (k === this.core.cfg) return { ok: true };
+    this.core.setConfig(k);
+    this.cfg = this.core.cfg;
+    this.broadcastSession();
+    this.broadcast({ t: 'radio', who: 'sys', text: nick + ' trocou as pistas em uso' });
+    return { ok: true };
+  }
+
+  setRunwayUse(nick, rwy, use) {
+    const auth = this._runwayAuthority(nick);
+    if (!auth.ok) return auth;
+    const r = this.core.setRunwayUse(String(rwy || ''), String(use || ''));
+    if (r && r.err) return { ok: false, msg: r.err };
+    return { ok: true };
+  }
+
   // mesma lógica de resolução de callsign do Commands.findAircraft (exato ou
   // sufixo único ≥2 chars), reimplementada aqui pois não é exportada
   _findAircraft(token) {

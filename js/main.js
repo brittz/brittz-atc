@@ -82,7 +82,18 @@ const game = {
   get score() { return Net.active ? Net.score : (core ? core.score : 0); },
   get stats() { return Net.active ? Net.stats : (core ? core.stats : { landed: 0, departed: 0, goarounds: 0, sepLoss: 0 }); },
   get time() { return Net.active ? Net.time : (core ? core.time : 0); },
-  get conflictPairs() { return Net.active ? [] : (core ? core.conflictPairs : []); },
+  get conflictPairs() {
+    if (!Net.active) return core ? core.conflictPairs : [];
+    // MP: resolve os callsigns do snapshot nas aeronaves hidratadas e recalcula
+    // a distância com as posições do dead reckoning (linha acompanha o radar)
+    const out = [];
+    for (const p of (Net.conflictPairs || [])) {
+      const a = Net.aircraft.find(x => x.cs === p.a);
+      const b = Net.aircraft.find(x => x.cs === p.b);
+      if (a && b) out.push({ a, b, d: U.dist(a.x, a.y, b.x, b.y), loss: !!p.loss });
+    }
+    return out;
+  },
   get airportState() {
     return Net.active
       ? (Net.airportState || { state: 'normal', label: 'Normal', active: [] })
@@ -149,8 +160,14 @@ const game = {
     }
     return core ? core.tailwind(k) : 0;
   },
+  // no MP a troca de pistas é da posição APP (ou de qualquer um se APP vaga)
+  canSetRunways() { return Net.active ? Net.canSetRunways() : true; },
   setConfig(k) {
-    if (Net.active) { UI.logSys('Troca de pistas em uso disponível apenas no single-player'); return; }
+    if (Net.active) {
+      if (!Net.canSetRunways()) { UI.logSys('Troca de pistas é da posição APP', 'bad'); return; }
+      if (k !== Net.cfg) Net.setConfig(k);
+      return;
+    }
     if (core) core.setConfig(k);
   },
 
@@ -175,7 +192,11 @@ const game = {
     return this.cfgRunways().filter(r => u[r] !== 'pouso');
   },
   setRunwayUse(rwy, use) {
-    if (Net.active) { UI.logSys('Uso de pistas ajustável apenas no single-player (por enquanto)'); return; }
+    if (Net.active) {
+      if (!Net.canSetRunways()) { UI.logSys('Uso de pistas é da posição APP', 'bad'); return; }
+      Net.setRunwayUse(rwy, use);
+      return;
+    }
     if (!core) return;
     const r = core.setRunwayUse(rwy, use);
     if (r && r.err) UI.logSys(r.err, 'bad');

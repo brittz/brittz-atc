@@ -827,6 +827,10 @@ class GameCore {
       emergencyUnits: EmergencyUnits.serialize(
         this.emergencyResponse && this.emergencyResponse.units),
       emergencyResponse: EmergencyResponse.serialize(this.emergencyResponse),
+      // forma leve (callsigns) — o cliente resolve nas aeronaves hidratadas
+      conflictPairs: (this.conflictPairs || []).map(p => ({
+        a: p.a.cs, b: p.b.cs, d: Math.round(p.d * 100) / 100, loss: !!p.loss,
+      })),
       aircraft: this.aircraft.map(a => ({
         cs: a.cs, radio: a.radio, type: a.type, kind: a.kind,
         x: a.x, y: a.y, alt: a.alt, spd: a.spd, hdg: a.hdg, vs: a.vs,

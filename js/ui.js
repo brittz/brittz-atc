@@ -929,21 +929,23 @@ const UI = (() => {
       `⚠ Componente de cauda de ${Math.round(tw)} kt na pista ${DATA.CONFIGS[game.cfg].arrRwy} — considere trocar a configuração.`;
     const box = $('cfgSwitch');
     box.innerHTML = '';
-    const mp = typeof Net !== 'undefined' && Net.active; // troca de pistas só no SP
+    // MP: troca de pistas é da posição APP (ou de qualquer um se APP vaga)
+    const mp = typeof Net !== 'undefined' && Net.active;
+    const locked = mp && !game.canSetRunways();
     for (const [k, c] of Object.entries(DATA.CONFIGS)) {
       const b = document.createElement('button');
       const twK = game.tailwind(k);
       b.textContent = (k === game.cfg ? '● ' : '○ ') + c.label +
         `  (cauda ${twK > 0 ? Math.round(twK) : 0} kt)`;
       b.classList.toggle('on', k === game.cfg);
-      b.disabled = mp;
+      b.disabled = locked;
       b.onclick = () => { game.setConfig(k); refreshAtisModal(); };
       box.appendChild(b);
     }
-    if (mp) {
+    if (locked) {
       const n = document.createElement('p');
       n.className = 'tiny';
-      n.textContent = 'Troca de pistas em uso disponível apenas no single-player.';
+      n.textContent = 'No multiplayer, a troca de pistas é da posição APP.';
       box.appendChild(n);
     }
 
@@ -961,7 +963,7 @@ const UI = (() => {
         const b = document.createElement('button');
         b.textContent = label;
         b.classList.toggle('on', (game.runwayUse[rwy] || 'ambas') === val);
-        b.disabled = mp;
+        b.disabled = locked;
         b.onclick = () => { game.setRunwayUse(rwy, val); refreshAtisModal(); };
         row.appendChild(b);
       }

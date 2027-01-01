@@ -40,6 +40,7 @@ const Net = {
   runwayStates: {},
   emergencyUnits: [],
   emergencyResponse: null,
+  conflictPairs: [],     // [{a:cs, b:cs, d, loss}] do snapshot (resolvido na facade)
 
   // hooks preenchidos pelo cliente (js/main.js)
   onSession: null,       // (msg) => atualiza o lobby
@@ -96,6 +97,26 @@ const Net = {
   setPosition(pos) { this.send({ t: 'position', pos }); },
   start() { this.send({ t: 'start' }); },
   sendCmd(line) { this.send({ t: 'cmd', line }); },
+  setConfig(cfg) { this.send({ t: 'setconfig', cfg }); },
+  setRunwayUse(rwy, use) { this.send({ t: 'setrunwayuse', rwy, use }); },
+
+  // minha posição na sessão ('TWR'|'APP'|'OBS'|null)
+  myPos() {
+    const p = this.session && (this.session.players || []).find(x => x.nick === this.nick);
+    return p ? p.pos : null;
+  },
+  // quem está numa posição (nick) ou null se vaga
+  posOwner(pos) {
+    const p = this.session && (this.session.players || []).find(x => x.pos === pos);
+    return p ? p.nick : null;
+  },
+  // pistas em uso: autoridade APP com cobertura (§4)
+  canSetRunways() {
+    const me = this.myPos();
+    if (!me || me === 'OBS') return false;
+    const owner = this.posOwner('APP');
+    return !owner || owner === this.nick;
+  },
   sendChat(text, to) {
     const m = { t: 'chat', text };
     if (to) m.to = to;
@@ -117,6 +138,7 @@ const Net = {
     this.runwayStates = {};
     this.emergencyUnits = [];
     this.emergencyResponse = null;
+    this.conflictPairs = [];
     this._afterHello = null;
     if (typeof document !== 'undefined') {
       const lm = document.getElementById('lobbyModal');
@@ -220,14 +242,19 @@ const Net = {
         if (msg.stats) this.stats = msg.stats;
         if (msg.weather) this.weather = msg.weather;
         if (msg.atis) this.atis = msg.atis;
-        if (msg.cfg) this.cfg = msg.cfg;
-        if (msg.runwayUse) this.runwayUse = msg.runwayUse;
+        {
+          const before = this.cfg + JSON.stringify(this.runwayUse);
+          if (msg.cfg) this.cfg = msg.cfg;
+          if (msg.runwayUse) this.runwayUse = msg.runwayUse;
+          if (before !== this.cfg + JSON.stringify(this.runwayUse)) this._refreshAtisIfOpen();
+        }
         if (msg.airportState) this.airportState = msg.airportState;
         if (msg.runwayStates) this.runwayStates = msg.runwayStates;
         if (msg.emergencyUnits) this.emergencyUnits = msg.emergencyUnits;
         else if (msg.emergencyResponse && msg.emergencyResponse.units)
           this.emergencyUnits = msg.emergencyResponse.units;
         if (msg.emergencyResponse) this.emergencyResponse = msg.emergencyResponse;
+        this.conflictPairs = Array.isArray(msg.conflictPairs) ? msg.conflictPairs : [];
         this.hydrate(msg.aircraft || []);
         break;
 
@@ -250,6 +277,14 @@ const Net = {
         if (msg.kind === 'banner') UI.flashBanner(msg.text, msg.cls || '');
         else if (msg.kind === 'chime') UI.chime();
         else if (msg.kind === 'alarm') UI.setAlarm(!!msg.on);
+        else if (msg.kind === 'config') {
+          if (msg.cfg) this.cfg = msg.cfg;
+          if (typeof document !== 'undefined' && msg.label) {
+            const lbl = document.getElementById('cfgLabel');
+            if (lbl) lbl.textContent = msg.label + (this.session ? ' · MP ' + this.session.code : '');
+          }
+          this._refreshAtisIfOpen();
+        }
         break;
 
       case 'error':
@@ -257,6 +292,13 @@ const Net = {
         if (!this.active && this.onError) this.onError(msg.msg);
         break;
     }
+  },
+
+  // modal de ATIS/pistas aberto: redesenha com o fluxo/uso novo
+  _refreshAtisIfOpen() {
+    if (typeof document === 'undefined' || typeof UI === 'undefined' || !UI.refreshAtisModal) return;
+    const m = document.getElementById('atisModal');
+    if (m && !m.classList.contains('hidden')) { try { UI.refreshAtisModal(); } catch (e) {} }
   },
 
   // desconexão inesperada (o socket caiu depois de aberto)
@@ -271,6 +313,7 @@ const Net = {
     this.runwayStates = {};
     this.emergencyUnits = [];
     this.emergencyResponse = null;
+    this.conflictPairs = [];
     this._afterHello = null;
     if (typeof document !== 'undefined') {
       const lm = document.getElementById('lobbyModal');

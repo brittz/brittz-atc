@@ -93,6 +93,8 @@ Cliente → Servidor:
 {t:'start'}                             → só host; inicia
 {t:'cmd', line}                         → comando ATC (valida posição, §4)
 {t:'chat', text, to?}                   → to = nick (privado) ou ausente (sessão)
+{t:'setconfig', cfg}                    → troca o fluxo/pistas em uso (autoridade APP, §4)
+{t:'setrunwayuse', rwy, use}            → uso de uma pista do fluxo: 'pouso'|'dec'|'ambas' (autoridade APP, §4)
 {t:'leave'}
 ```
 `historicalAirlines` (bool, opcional): se true, o host inclui companhias
@@ -104,12 +106,23 @@ Servidor → Cliente:
 {t:'hello-ok', nick}
 {t:'session', code, host, state:'lobby'|'ativa', players:[{nick,pos}], cfg, traffic, historicalAirlines?}
 {t:'start', airport:<JSON completo do aeroporto>, cfg, time}
-{t:'snap', time, score, stats, weather:{dir,spd,qnh,temp}, atis, cfg, runwayUse, airportState, runwayStates, emergencyUnits, emergencyResponse, aircraft:[...]}
+{t:'snap', time, score, stats, weather:{dir,spd,qnh,temp}, atis, cfg, runwayUse, airportState, runwayStates, emergencyUnits, emergencyResponse, conflictPairs:[{a,b,d,loss}], aircraft:[...]}
 {t:'radio', who, cs?, radio?, text, cls?}
 {t:'chat', from, to?, text}
-{t:'event', kind:'banner'|'chime'|'alarm', ...payload}
+{t:'event', kind:'banner'|'chime'|'alarm'|'config', ...payload}
 {t:'error', msg}
 ```
+`conflictPairs` (snap): pares em alerta STCA na forma leve `{a:csA, b:csB, d:NM, loss:bool}`
+(`loss` true = perda de separação; false = previsão). O cliente resolve os callsigns nas
+aeronaves hidratadas e recalcula a distância a cada quadro para desenhar as linhas.
+
+`{t:'event', kind:'config', cfg, label}`: emitido quando o fluxo (`setconfig`) ou o uso das
+pistas (`setrunwayuse`) muda; o cliente atualiza `cfg` e o rótulo do cabeçalho. O novo
+`runwayUse` chega no snapshot seguinte; o ATIS novo chega como `radio` de sistema.
+
+Recorde: é conceito do single-player. Sessão multiplayer não grava recorde local; o
+placar da sessão fica em `results` no store (§7).
+
 Snapshots a 1 Hz por sessão; radio/chat/event imediatos. Sessão: código de 5 letras
 maiúsculas. Sessão morre 60 s depois do último jogador sair.
 
@@ -126,6 +139,9 @@ Primeiro token do comando (após callsign) define o domínio:
 Regra: se a posição dona do comando estiver ocupada por OUTRO jogador, quem não é o
 dono recebe `{t:'error', msg:'instrução da posição TWR/APP'}`. Se a posição está vaga,
 qualquer jogador (não-OBS) pode dar o comando (cobertura).
+
+Pistas em uso (`setconfig` / `setrunwayuse`): autoridade da posição **APP**, com a mesma
+cobertura — se APP estiver vaga, qualquer jogador não-OBS troca; OBS nunca troca.
 
 ## 5. Serialização de aeronave (snapshot)
 

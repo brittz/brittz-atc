@@ -164,6 +164,20 @@ function route(conn, msg) {
       break;
     }
 
+    case 'setconfig': {
+      if (!conn.session) return safeSend(conn.ws, { t: 'error', msg: 'entre em uma sessão primeiro' });
+      const r = conn.session.setConfig(conn.nick, msg.cfg);
+      if (!r.ok) safeSend(conn.ws, { t: 'error', msg: r.msg });
+      break;
+    }
+
+    case 'setrunwayuse': {
+      if (!conn.session) return safeSend(conn.ws, { t: 'error', msg: 'entre em uma sessão primeiro' });
+      const r = conn.session.setRunwayUse(conn.nick, msg.rwy, msg.use);
+      if (!r.ok) safeSend(conn.ws, { t: 'error', msg: r.msg });
+      break;
+    }
+
     case 'leave': {
       onDisconnect(conn);
       break;

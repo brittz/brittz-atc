@@ -16,6 +16,17 @@
   `node_modules`
 - `docs/DEPLOY.md`: como o deploy em atc.brittz.dev.br está montado
 
+### Multiplayer — conflitos e pistas em uso
+- Linhas de conflito (STCA) agora aparecem para todos os jogadores: o snapshot traz
+  `conflictPairs` na forma leve `{a, b, d, loss}` e o cliente desenha a linha entre as
+  aeronaves hidratadas, com a distância recalculada a cada quadro
+- Troca das pistas em uso no multiplayer: mensagens `setconfig` e `setrunwayuse`, com
+  autoridade da posição APP (se APP estiver vaga, qualquer jogador que não seja
+  observador troca). O evento `config` atualiza o cabeçalho de todos e o modal de ATIS
+  aberto se redesenha com o fluxo novo
+- `tests/run_mp_test.js`: teste versionado do protocolo (lobby, posições, autoridade de
+  comando, chat, pistas, cobertura, saída), local ou contra o servidor no ar (`ATC_URL`)
+
 ## [0.9.5] — 2026-07-19
 
 ### Painel de informações da aeronave
