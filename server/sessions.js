@@ -34,7 +34,7 @@ const CHAT_MAX_MSGS = 5;
 const HANDOFF_TTL_S = 30;          // proposta de HO sem resposta expira (§4.1)
 const HO_WORDS = new Set(['HO', 'TRANSFERIR', 'TRF']);
 const HO_POS = { TWR: 'TWR', TORRE: 'TWR', APP: 'APP' };
-const POS_NAME = { TWR: 'Torre', APP: 'Controle' };
+const POS_RADIO = { TWR: 'com a Torre', APP: 'com o Controle' };
 const CHAT_WINDOW_MS = 5000;
 
 function randCode() {
@@ -313,7 +313,7 @@ class Session {
     if (accept) {
       ac.ctlPos = h.to;
       this._endHandoff(h, 'aceita', { by: nick });
-      this.core.radioPilot(ac, 'com o ' + POS_NAME[h.to] + ', obrigado', 0.4);
+      this.core.radioPilot(ac, POS_RADIO[h.to] + ', obrigado', 0.4);
       this.core.addScore(25, ac.cs + ' passado de ' + h.from + ' para ' + h.to);
     } else {
       this._endHandoff(h, 'recusada', { by: nick });
